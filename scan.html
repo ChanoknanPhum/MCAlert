@@ -1,0 +1,246 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<meta http-equiv="Permissions-Policy" content="camera=*">
+<title>MCAlert — Scan</title>
+<style>
+*{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent;}
+html,body{height:100%;background:#0D47A1;font-family:"Sarabun",sans-serif;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:1.25rem;}
+@import url('https://fonts.googleapis.com/css2?family=Sarabun:wght@400;600;700&display=swap');
+
+h2{color:#fff;font-size:1.1rem;font-weight:700;margin-bottom:.5rem;letter-spacing:.3px;}
+.sub{color:rgba(255,255,255,.65);font-size:.8rem;margin-bottom:1.1rem;text-align:center;}
+
+/* camera box */
+.cam-wrap{width:100%;max-width:420px;border-radius:18px;overflow:hidden;background:#000;position:relative;border:1.5px solid rgba(255,255,255,.15);}
+#video{width:100%;display:block;max-height:60vw;object-fit:cover;background:#000;}
+
+/* scan frame overlay */
+.overlay{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;pointer-events:none;}
+.frame{width:70%;aspect-ratio:1.4;border-radius:10px;position:relative;box-shadow:0 0 0 2000px rgba(0,0,0,.42);}
+.c{position:absolute;width:20px;height:20px;border-color:#fff;border-style:solid;}
+.c.tl{top:-1px;left:-1px;border-width:2.5px 0 0 2.5px;border-radius:4px 0 0 0;}
+.c.tr{top:-1px;right:-1px;border-width:2.5px 2.5px 0 0;border-radius:0 4px 0 0;}
+.c.bl{bottom:-1px;left:-1px;border-width:0 0 2.5px 2.5px;border-radius:0 0 0 4px;}
+.c.br{bottom:-1px;right:-1px;border-width:0 2.5px 2.5px 0;border-radius:0 0 4px 0;}
+.scanline{position:absolute;left:5px;right:5px;height:2px;background:rgba(255,255,255,.7);animation:sl 2s ease-in-out infinite;}
+@keyframes sl{0%,100%{top:8%;}50%{top:88%;}}
+
+/* status bar */
+.status-bar{width:100%;max-width:420px;display:flex;align-items:center;justify-content:space-between;padding:.7rem .9rem;background:rgba(0,0,0,.3);border-radius:0 0 14px 14px;margin-top:-1px;}
+.dot{width:8px;height:8px;border-radius:50%;background:#4ADE80;animation:pulse 1.4s ease-in-out infinite;flex-shrink:0;}
+@keyframes pulse{0%,100%{opacity:1;transform:scale(1);}50%{opacity:.5;transform:scale(.8);}}
+.dot.red{background:#EF4444;animation:none;}
+#statusTxt{font-size:.8rem;color:rgba(255,255,255,.8);flex:1;margin-left:.5rem;}
+#btnFlip{background:rgba(255,255,255,.1);border:1px solid rgba(255,255,255,.2);border-radius:8px;color:#fff;padding:.35rem .75rem;font-size:.78rem;cursor:pointer;font-family:inherit;display:none;align-items:center;gap:.3rem;}
+
+/* result banner */
+#result{width:100%;max-width:420px;margin-top:.75rem;border-radius:11px;padding:.7rem 1rem;font-size:.85rem;color:#fff;display:none;align-items:center;gap:.6rem;font-weight:600;}
+#result.found{background:rgba(27,94,32,.85);}
+#result.error{background:rgba(198,40,40,.85);}
+
+/* manual */
+.manual{width:100%;max-width:420px;margin-top:.75rem;display:flex;gap:.5rem;}
+.manual input{flex:1;background:rgba(255,255,255,.12);border:1px solid rgba(255,255,255,.22);border-radius:9px;color:#fff;padding:.6rem .9rem;font-size:.9rem;font-family:inherit;}
+.manual input::placeholder{color:rgba(255,255,255,.4);}
+.manual input:focus{outline:none;border-color:rgba(255,255,255,.5);}
+.manual button{background:rgba(255,255,255,.18);border:1px solid rgba(255,255,255,.25);border-radius:9px;color:#fff;padding:.6rem 1rem;font-size:.85rem;cursor:pointer;font-family:inherit;white-space:nowrap;}
+
+/* close */
+.btn-close{margin-top:1rem;background:transparent;border:1px solid rgba(255,255,255,.2);border-radius:9px;color:rgba(255,255,255,.5);padding:.55rem 1.4rem;font-size:.82rem;cursor:pointer;font-family:inherit;}
+
+@keyframes spin{to{transform:rotate(360deg);}}
+.spin{display:inline-block;animation:spin .8s linear infinite;}
+</style>
+</head>
+<body>
+
+<h2>🔍 สแกนบัตรพนักงาน</h2>
+<p class="sub">วางบาร์โค้ด / QR Code ให้อยู่ในกรอบ</p>
+
+<div class="cam-wrap">
+  <video id="video" autoplay playsinline muted></video>
+  <div class="overlay">
+    <div class="frame">
+      <div class="c tl"></div><div class="c tr"></div>
+      <div class="c bl"></div><div class="c br"></div>
+      <div class="scanline"></div>
+    </div>
+  </div>
+</div>
+
+<div class="status-bar">
+  <div class="dot" id="dot"></div>
+  <span id="statusTxt">กำลังเปิดกล้อง...</span>
+  <button id="btnFlip" onclick="flipCam()">🔄 สลับ</button>
+</div>
+
+<div id="result"></div>
+
+<div class="manual">
+  <input id="manualInput" type="text" placeholder="หรือพิมพ์รหัสพนักงาน"
+         onkeydown="if(event.key==='Enter') sendManual()">
+  <button onclick="sendManual()">ส่ง</button>
+</div>
+
+<button class="btn-close" onclick="window.close()">✕ ปิดหน้าต่าง</button>
+
+<script src="https://cdn.jsdelivr.net/npm/@zxing/library@0.18.6/umd/index.min.js"></script>
+<script>
+// ── ดึง origin ของ Apps Script จาก query param ──────────────
+// Apps Script จะเปิด popup พร้อม ?origin=https://script.google.com
+const params      = new URLSearchParams(location.search);
+const PARENT_ORIGIN = params.get('origin') || '*';
+
+let devices    = [];
+let devIdx     = 0;
+let codeReader = null;
+let nativeTimer= null;
+let scanActive = false;
+let lastCode   = '';
+let lastTime   = 0;
+let sent       = false;   // ส่งแล้วหรือยัง (กัน double-scan)
+
+// ── เริ่มกล้อง ────────────────────────────────────────────────
+async function startCamera() {
+  const dot = document.getElementById('dot');
+  const txt = document.getElementById('statusTxt');
+  try {
+    // ขอ permission ก่อน
+    const tmp = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' } });
+    tmp.getTracks().forEach(t => t.stop());
+
+    const all = await navigator.mediaDevices.enumerateDevices();
+    devices   = all.filter(d => d.kind === 'videoinput');
+
+    // เลือก back camera
+    const bi = devices.findIndex(d => /back|rear|environment/i.test(d.label));
+    devIdx   = bi >= 0 ? bi : (devices.length > 1 ? 1 : 0);
+
+    if (devices.length > 1) document.getElementById('btnFlip').style.display = 'flex';
+    await openCamera();
+  } catch (err) {
+    dot.className = 'dot red';
+    if (err.name === 'NotAllowedError') txt.textContent = 'กรุณาอนุญาตกล้องในเบราว์เซอร์';
+    else if (err.name === 'NotFoundError') txt.textContent = 'ไม่พบกล้องในอุปกรณ์';
+    else txt.textContent = 'เปิดกล้องไม่ได้: ' + err.message;
+  }
+}
+
+async function openCamera() {
+  // reset เครื่องมือเก่า
+  if (codeReader) { codeReader.reset(); codeReader = null; }
+  if (nativeTimer) { clearInterval(nativeTimer); nativeTimer = null; }
+  scanActive = true;
+
+  const deviceId = devices[devIdx]?.deviceId;
+  const constraints = deviceId
+    ? { deviceId: { exact: deviceId }, width: { ideal: 1280 }, height: { ideal: 720 } }
+    : { facingMode: 'environment',     width: { ideal: 1280 }, height: { ideal: 720 } };
+
+  const video = document.getElementById('video');
+  try {
+    const stream = await navigator.mediaDevices.getUserMedia({ video: constraints });
+    video.srcObject = stream;
+    await video.play();
+  } catch (err) {
+    document.getElementById('statusTxt').textContent = 'กล้องเปิดไม่ได้';
+    document.getElementById('dot').className = 'dot red';
+    return;
+  }
+
+  document.getElementById('statusTxt').textContent = 'พร้อมสแกน — วางบัตรในกรอบ';
+
+  // ── Engine 1: BarcodeDetector (native, iOS 17+ / Android Chrome) ──
+  if ('BarcodeDetector' in window) {
+    try {
+      const det = new BarcodeDetector({
+        formats: ['qr_code','code_128','code_39','code_93','ean_13','ean_8','data_matrix','itf','codabar','pdf417']
+      });
+      nativeTimer = setInterval(async () => {
+        if (!scanActive || video.readyState < 2) return;
+        try {
+          const res = await det.detect(video);
+          if (res.length > 0) handleScan(res[0].rawValue);
+        } catch (_) {}
+      }, 150);
+      return;
+    } catch (_) {}
+  }
+
+  // ── Engine 2: ZXing fallback ──
+  const hints = new Map();
+  hints.set(ZXing.DecodeHintType.TRY_HARDER, true);
+  hints.set(ZXing.DecodeHintType.POSSIBLE_FORMATS, [
+    ZXing.BarcodeFormat.QR_CODE,    ZXing.BarcodeFormat.CODE_128,
+    ZXing.BarcodeFormat.CODE_39,    ZXing.BarcodeFormat.CODE_93,
+    ZXing.BarcodeFormat.EAN_13,     ZXing.BarcodeFormat.EAN_8,
+    ZXing.BarcodeFormat.DATA_MATRIX,ZXing.BarcodeFormat.ITF,
+    ZXing.BarcodeFormat.CODABAR,    ZXing.BarcodeFormat.PDF_417,
+  ]);
+  codeReader = new ZXing.BrowserMultiFormatReader(hints, 200);
+  try {
+    await codeReader.decodeFromStream(video.srcObject, video, result => {
+      if (!scanActive || !result) return;
+      handleScan(result.getText());
+    });
+  } catch (_) {}
+}
+
+async function flipCam() {
+  devIdx = (devIdx + 1) % devices.length;
+  await openCamera();
+}
+
+// ── จัดการผลลัพธ์ ─────────────────────────────────────────────
+function handleScan(raw) {
+  if (sent) return;                            // ส่งแล้ว ไม่ส่งซ้ำ
+  const code = raw.trim().toUpperCase();
+  const now  = Date.now();
+  if (code === lastCode && now - lastTime < 2000) return;
+  lastCode = code; lastTime = now;
+  sendCode(code);
+}
+
+function sendManual() {
+  const code = document.getElementById('manualInput').value.trim().toUpperCase();
+  if (!code) return;
+  sendCode(code);
+}
+
+function sendCode(code) {
+  if (sent) return;
+  sent = true;
+  scanActive = false;
+
+  // หยุดกล้อง
+  if (nativeTimer) { clearInterval(nativeTimer); nativeTimer = null; }
+  if (codeReader)  { codeReader.reset(); codeReader = null; }
+  const v = document.getElementById('video');
+  if (v?.srcObject) { v.srcObject.getTracks().forEach(t => t.stop()); v.srcObject = null; }
+
+  // แสดงผล
+  const el = document.getElementById('result');
+  el.className = 'result found';
+  el.style.display = 'flex';
+  el.textContent = '✓ สแกนได้: ' + code + ' — กำลังส่งข้อมูล...';
+  document.getElementById('statusTxt').textContent = 'ส่งข้อมูลแล้ว';
+
+  // ── ส่งกลับ parent window (Apps Script) ──────────────────────
+  // ลอง opener ก่อน (popup), ถ้าไม่มีลอง parent (iframe)
+  const target = window.opener || window.parent;
+  if (target && target !== window) {
+    target.postMessage({ type: 'SCAN_RESULT', empCode: code }, PARENT_ORIGIN);
+  }
+
+  // ปิด popup อัตโนมัติ 1.2 วินาที
+  setTimeout(() => window.close(), 1200);
+}
+
+// เริ่มทันที
+startCamera();
+</script>
+</body>
+</html>
